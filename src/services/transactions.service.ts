@@ -15,11 +15,24 @@ export interface CreateTransactionInput {
     wish_list_item_id?: string
     debt_id?: string
     recurring_bill_id?: string
+    /** Spending only: the part someone else paid, which never touches an account. */
+    covered_amount?: number
+}
+
+/**
+ * Leave covered_amount out when it's 0, so recording keeps working on a database that
+ * doesn't have the column yet (20261123000100_covered_amount).
+ */
+function withoutZeroCover<T extends { covered_amount?: number | null }>(input: T): T {
+    if (input.covered_amount) return input
+    const rest = { ...input }
+    delete rest.covered_amount
+    return rest
 }
 
 /** Just the table's own columns — a TransactionWithDetails also carries joined account/category. */
 function toRow(tx: Transaction): Transaction {
-    return {
+    return withoutZeroCover({
         id: tx.id,
         user_id: tx.user_id,
         pay_period_id: tx.pay_period_id,
@@ -38,7 +51,8 @@ function toRow(tx: Transaction): Transaction {
         // Set again by the database from the account and category; sent only to fill the type.
         account_is_savings: tx.account_is_savings,
         category_is_savings: tx.category_is_savings,
-    }
+        covered_amount: tx.covered_amount,
+    })
 }
 
 /**
@@ -104,7 +118,7 @@ export const transactionsService = invalidatesOnWrite({
 
             const { data, error } = await supabase
                 .from('transactions')
-                .insert({ ...input, user_id: user.id })
+                .insert(withoutZeroCover({ ...input, user_id: user.id }))
                 .select()
                 .single()
 
@@ -133,10 +147,12 @@ export const transactionsService = invalidatesOnWrite({
 
     /**
      * Edits that don't move money: category, note and date (cleared values saved as null),
-     * and which bill it pays, when that's given.
+     * and which bill it pays and how much someone else covered, when those are given.
      */
-    async updateDetails(id: string, input: { category_id: string | null; note: string | null; date: string; recurring_bill_id?: string | null }): Promise<ServiceResult<Transaction>> {
+    async updateDetails(id: string, input: { category_id: string | null; note: string | null; date: string; recurring_bill_id?: string | null; covered_amount?: number }): Promise<ServiceResult<Transaction>> {
         try {
+            // The caller leaves covered_amount out when it didn't change, so a database
+            // without the column still takes the other edits.
             const { data, error } = await supabase
                 .from('transactions')
                 .update(input)
@@ -152,13 +168,13 @@ export const transactionsService = invalidatesOnWrite({
     },
 
     /**
-     * Change a transaction's amount, account or type. The balance trigger moves the
+     * Change a transaction's amount, account, type or cover. The balance trigger moves the
      * difference, and refuses the change if it overdraws the account; a transfer, debt
      * or wish transaction's money can't be changed this way at all.
      */
     async replace(original: Transaction, input: CreateTransactionInput): Promise<ServiceResult<Transaction>> {
         try {
-            const { data, error } = await supabase.rpc('replace_transaction', {
+            const args = {
                 p_id: original.id,
                 p_pay_period_id: input.pay_period_id,
                 p_account_id: input.account_id,
@@ -167,7 +183,13 @@ export const transactionsService = invalidatesOnWrite({
                 p_amount: input.amount,
                 p_note: input.note ?? NULL_ARG,
                 p_date: input.date,
-            })
+            }
+            // The cover moves with the money in one update. A database without
+            // 20261123000100_covered_amount has only the older function, with nothing to cover.
+            let { data, error } = await supabase.rpc('replace_transaction', { ...args, p_covered_amount: input.covered_amount ?? 0 })
+            if (isMissingFunction(error) && !input.covered_amount) {
+                ({ data, error } = await supabase.rpc('replace_transaction', args))
+            }
             if (error) throw error
             return { data, error: null }
         } catch (err) {

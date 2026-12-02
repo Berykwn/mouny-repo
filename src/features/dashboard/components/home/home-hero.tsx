@@ -9,6 +9,7 @@ const STATUS_DOT: Record<HeroStatus, string> = {
     overdue: 'bg-warning',
     short: 'bg-negative',
     over: 'bg-negative',
+    payday: 'bg-brand',
     closed: 'bg-subtle-ink',
 }
 
@@ -32,10 +33,11 @@ export function HomeHero({ stats, signals }: { stats: PeriodStats; signals?: Her
         ? <>, after <span className="font-semibold text-ink">{formatCurrency(stats.reservedBills)}</span> held back for bills still due</>
         : null
 
+    // Bills still due are named in the sentence above; listing them here too put the same
+    // amount on screen twice, once in full and once short.
     const legend = [
         { label: 'Spent', amount: stats.totalSpending },
         { label: 'Saved', amount: stats.totalSavings },
-        { label: 'Bills due', amount: stats.reservedBills },
     ].filter(l => l.amount > 0 || l.label === 'Spent')
 
     return (

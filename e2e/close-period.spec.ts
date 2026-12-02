@@ -5,7 +5,7 @@ import { dialog, main, sidebarLink, watchConsole } from './support/app'
 requireCredentials()
 
 // Look only: the drawer is opened, read and dismissed. Its close button is never pressed;
-// a closed period can't be reopened.
+// closing would change the shared demo account's real data.
 test('the close-period drawer shows the recap, and cancelling leaves the period open', async ({ page }) => {
     const watched = watchConsole(page)
 

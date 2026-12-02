@@ -2,7 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { period } from '@/test/fixtures'
 import { nextWindow } from '@/features/plan/lib/upcoming'
 import { periodWindow } from '@/features/bills/lib/bills'
-import { paydayDue, paydaySnoozed, snoozePayday } from './payday'
+import { expectedPayChoices, paydayDue, paydaySnoozed, snoozePayday } from './payday'
+
+describe('expectedPayChoices', () => {
+    it('offers tomorrow and the coming Monday', () => {
+        // Thu 19 Nov 2026: tomorrow is Friday, Monday is the 23rd.
+        expect(expectedPayChoices('2026-11-19')).toEqual([
+            { date: '2026-11-20', label: 'Tomorrow' },
+            { date: '2026-11-23', label: 'Mon 23 Nov' },
+        ])
+    })
+
+    it('skips Monday when tomorrow is Monday', () => {
+        expect(expectedPayChoices('2026-11-22')).toEqual([{ date: '2026-11-23', label: 'Tomorrow' }])
+    })
+})
 
 // The walkthrough's account: September ran 10 Sep – 9 Oct, October opened on 10 Oct.
 const september = period({ id: 'sep', status: 'closed', start_date: '2026-09-10', end_date: '2026-10-09' })
@@ -79,6 +93,19 @@ describe('Not paid yet', () => {
         expect(paydaySnoozed('oct', '2026-11-09')).toBe(true)
         expect(paydaySnoozed('oct', '2026-11-10')).toBe(false)
         expect(paydaySnoozed('nov', '2026-11-09')).toBe(false)
+    })
+
+    it('stays away until the day pay is expected, and shows that morning', () => {
+        snoozePayday('oct', '2026-11-09', '2026-11-12')
+        expect(paydaySnoozed('oct', '2026-11-09')).toBe(true)
+        expect(paydaySnoozed('oct', '2026-11-11')).toBe(true)
+        expect(paydaySnoozed('oct', '2026-11-12')).toBe(false)
+    })
+
+    it('treats an expected day of today or earlier as tomorrow', () => {
+        snoozePayday('oct', '2026-11-09', '2026-11-09')
+        expect(paydaySnoozed('oct', '2026-11-09')).toBe(true)
+        expect(paydaySnoozed('oct', '2026-11-10')).toBe(false)
     })
 
     it('shrugs off a broken stored value', () => {

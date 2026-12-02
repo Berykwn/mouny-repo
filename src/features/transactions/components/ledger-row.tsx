@@ -32,7 +32,17 @@ export function LedgerRowBody({ tx, meta }: { tx: TransactionWithDetails; meta: 
                 <span className="block text-[14px] font-medium text-ink truncate">{txTitle(tx)}</span>
                 {meta && <span className="block mt-0.5 text-[11.5px] text-muted-ink truncate">{meta}</span>}
             </span>
-            <LedgerAmount tx={tx} />
+            {tx.covered_amount > 0 ? (
+                // What someone else paid, under what you paid: it never left your account.
+                <span className="shrink-0 flex flex-col items-end">
+                    <LedgerAmount tx={tx} />
+                    <span className="text-[11px] text-muted-ink tabular-nums">
+                        {tx.amount > 0 ? `+${formatAmount(tx.covered_amount)} covered` : 'Gift'}
+                    </span>
+                </span>
+            ) : (
+                <LedgerAmount tx={tx} />
+            )}
         </>
     )
 }

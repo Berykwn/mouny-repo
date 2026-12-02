@@ -25,6 +25,7 @@ export function tx({ category, ...overrides }: TxOverrides = {}): TransactionWit
         debt_id: null,
         recurring_bill_id: null,
         wish_quantity: null,
+        covered_amount: 0,
         account_is_savings: overrides.account?.is_savings ?? false,
         category_is_savings: category?.is_savings ?? false,
         account: { id: 'acc-1', name: 'BCA', type: 'bank', is_savings: false },

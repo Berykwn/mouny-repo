@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 import type { PayPeriod } from '@/types'
 import { periodRecap, RECAP_PERIODS } from '../lib/period-recap'
 import { BusyLabel } from '@/components/busy-label'
+import { undoLastClose } from '../hooks/use-undo-close'
 
 interface ClosePeriodFormProps {
     period: PayPeriod
@@ -103,7 +104,10 @@ export function ClosePeriodForm({ period, onSuccess, onClosed }: ClosePeriodForm
             return
         }
 
-        toast.success('Period closed. Nicely done.')
+        // A close can be taken back until something lands in the next period.
+        toast.success('Period closed. Nicely done.', {
+            action: { label: 'Undo', onClick: () => void undoLastClose() },
+        })
         onSuccess()
         onClosed?.(openNext)
     }
@@ -220,7 +224,7 @@ export function ClosePeriodForm({ period, onSuccess, onClosed }: ClosePeriodForm
                     <BusyLabel busy={loading} className="mx-auto">{openNext ? 'Close & open the next one' : 'Close period'}</BusyLabel>
                 </button>
                 <p className="text-center text-[12.5px] text-subtle-ink">
-                    {online ? 'A closed period can’t be reopened.' : OFFLINE_REASON}
+                    {online ? 'You can undo this until you record something in the next period.' : OFFLINE_REASON}
                 </p>
             </div>
         </div>

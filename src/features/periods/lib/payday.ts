@@ -1,5 +1,5 @@
 import { addDays } from '@/lib/dates'
-import { getDaysBetween, toISODate } from '@/lib/helpers'
+import { formatDateShort, getDaysBetween, toISODate } from '@/lib/helpers'
 import { periodName } from '@/lib/period-name'
 import { periodWindow } from '@/features/bills/lib/bills'
 import type { PayPeriod } from '@/types'
@@ -39,21 +39,50 @@ export function paydayDue(period: PayPeriod | null, periods: PayPeriod[], today:
 
 const SNOOZE_KEY = 'mouny-payday-snooze'
 
-/** "Not paid yet": the prompt for this period stays away for the rest of `today`. */
-export function snoozePayday(periodId: string, today: string = toISODate()): void {
+/**
+ * "Not paid yet": the prompt for this period stays away until the day pay is expected, and
+ * shows again that morning. `expected` defaults to tomorrow, so it's away for the rest of today.
+ */
+export function snoozePayday(periodId: string, today: string = toISODate(), expected: string = addDays(today, 1)): void {
+    // Stored as the last day it stays away.
+    const until = addDays(expected > today ? expected : addDays(today, 1), -1)
     try {
-        localStorage.setItem(SNOOZE_KEY, JSON.stringify({ periodId, until: today }))
+        localStorage.setItem(SNOOZE_KEY, JSON.stringify({ periodId, until }))
     } catch { /* private mode or blocked storage: it just shows again */ }
 }
 
-/** Whether the prompt for this period was put off today. */
+/** Whether the prompt for this period was put off past `today`. */
 export function paydaySnoozed(periodId: string, today: string = toISODate()): boolean {
     try {
         const raw = localStorage.getItem(SNOOZE_KEY)
         if (!raw) return false
         const { periodId: id, until } = JSON.parse(raw) as { periodId?: string; until?: string }
-        return id === periodId && until === today
+        return id === periodId && typeof until === 'string' && today <= until
     } catch {
         return false
     }
+}
+
+export interface ExpectedPayChoice {
+    /** The day pay is expected (YYYY-MM-DD). */
+    date: string
+    label: string
+}
+
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/**
+ * The quick answers to "When do you expect it?": tomorrow, and the coming Monday (pay held
+ * over a weekend or a holiday) when that's a different day. Any other day is picked by hand.
+ */
+export function expectedPayChoices(today: string = toISODate()): ExpectedPayChoice[] {
+    const tomorrow = addDays(today, 1)
+    const choices: ExpectedPayChoice[] = [{ date: tomorrow, label: 'Tomorrow' }]
+    const [y, m, d] = tomorrow.split('-').map(Number)
+    const weekday = new Date(y, m - 1, d).getDay()
+    if (weekday !== 1) {
+        const monday = addDays(tomorrow, (8 - weekday) % 7)
+        choices.push({ date: monday, label: `${WEEKDAY_SHORT[1]} ${formatDateShort(monday)}` })
+    }
+    return choices
 }

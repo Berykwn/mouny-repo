@@ -463,6 +463,7 @@ export type Database = {
           amount: number
           category_id: string | null
           category_is_savings: boolean
+          covered_amount: number
           created_at: string | null
           date: string
           debt_id: string | null
@@ -482,6 +483,7 @@ export type Database = {
           amount: number
           category_id?: string | null
           category_is_savings?: boolean
+          covered_amount?: number
           created_at?: string | null
           date?: string
           debt_id?: string | null
@@ -501,6 +503,7 @@ export type Database = {
           amount?: number
           category_id?: string | null
           category_is_savings?: boolean
+          covered_amount?: number
           created_at?: string | null
           date?: string
           debt_id?: string | null
@@ -959,6 +962,7 @@ export type Database = {
           amount: number
           category_id: string | null
           category_is_savings: boolean
+          covered_amount: number
           created_at: string | null
           date: string
           debt_id: string | null
@@ -1024,11 +1028,16 @@ export type Database = {
         Args: { p_account_id: string; p_actual: number; p_as: string; p_date?: string }
         Returns: Database["public"]["Tables"]["accounts"]["Row"]
       }
+      reopen_last_period: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Tables"]["pay_periods"]["Row"]
+      }
       replace_transaction: {
         Args: {
           p_account_id: string
           p_amount: number
           p_category_id: string
+          p_covered_amount?: number
           p_date: string
           p_id: string
           p_note: string
@@ -1041,6 +1050,7 @@ export type Database = {
           amount: number
           category_id: string | null
           category_is_savings: boolean
+          covered_amount: number
           created_at: string | null
           date: string
           debt_id: string | null

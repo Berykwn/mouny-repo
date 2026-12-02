@@ -104,6 +104,11 @@ export function TransactionDetail({ tx, readOnly, onEdit, onDelete, onMoved }: T
         ...(isTransfer(tx.type) ? [] : [{ label: 'Category', value: tx.category?.name ?? 'Uncategorised' }]),
         // Deleting it makes the bill due again, which the bills card then shows.
         ...(paysBill ? [{ label: 'Pays bill', value: paysBill.name }] : []),
+        // Paid by someone else: not out of any account or budget, shown in Insights.
+        ...(tx.covered_amount > 0 ? [
+            { label: 'Covered by someone else', value: formatCurrency(tx.covered_amount) },
+            { label: 'Worth in all', value: formatCurrency(tx.amount + tx.covered_amount) },
+        ] : []),
         { label: tx.type === 'income' || tx.type === 'transfer_in' ? 'Into' : 'Paid from', value: tx.account.name },
         { label: 'Date', value: formatDate(tx.date) },
         ...(added ? [{ label: 'Added', value: added }] : []),

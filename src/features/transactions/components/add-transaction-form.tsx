@@ -14,7 +14,7 @@ import { QuickPills } from '@/features/quick-transactions/components/quick-pills
 import { QuickConfirm } from '@/features/quick-transactions/components/quick-confirm'
 import { transactionsService, type CreateTransactionInput } from '@/services/transactions.service'
 import { accountsService } from '@/services/accounts-categories.service'
-import { formatCurrency, formatShortCurrency, parseCurrencyInput, toISODate } from '@/lib/helpers'
+import { formatCurrency, formatCurrencyInput, formatShortCurrency, parseCurrencyInput, toISODate } from '@/lib/helpers'
 import { shortDate } from '@/features/bills/lib/bill-labels'
 import type { BillDue } from '@/features/bills/lib/bills'
 import { summarizeTransactions } from '@/lib/period-summary'
@@ -71,6 +71,11 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
     // Whole rupiah: the field drops anything after a decimal point, which would read 10x too much.
     const [amount, setAmount] = useState(initial ? String(Math.round(initial.amount)) : '')
     const [note, setNote] = useState(initial?.note ?? '')
+    // Spending only: what someone else paid. Never leaves an account, so balances and
+    // budgets ignore it; Insights shows it as covered by others.
+    const initialCovered = initial?.covered_amount ? String(Math.round(initial.covered_amount)) : ''
+    const [covered, setCovered] = useState(initialCovered)
+    const [coverOpen, setCoverOpen] = useState(!!initialCovered)
     const [date, setDate] = useState(resolveDate(initial?.date ?? defaultDate))
     const [accountId, setAccountId] = useState(initial?.account_id ?? '')
     const [categoryId, setCategoryId] = useState(initial?.category_id ?? '')
@@ -188,6 +193,12 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
 
     const selectedAccount = accounts.find((a) => a.id === accountId)
     const parsedAmount = parseCurrencyInput(amount)
+    const parsedCovered = type === 'expense' ? parseCurrencyInput(covered) : 0
+    /** "They paid all of it": what was typed as paid becomes covered, and nothing is paid. */
+    const coverAll = () => {
+        if (parsedAmount > 0) setCovered(String(parsedAmount + parsedCovered))
+        setAmount('0')
+    }
 
     // A savings expense from an everyday account, while a savings account exists: the money
     // probably went there, which is a transfer — it stays in the balance and still counts
@@ -235,8 +246,9 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
             || type !== initial.type
             || accountId !== initial.account_id
             || categoryId !== (initial.category_id ?? '')
+            || covered !== initialCovered
             || !!billDue
-        : amount !== '' || note.trim() !== '' || transferAmount !== '' || !!billDue
+        : amount !== '' || note.trim() !== '' || transferAmount !== '' || covered !== '' || !!billDue
     useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
     const transferFrom = accounts.find((a) => a.id === fromAccountId)
@@ -267,7 +279,10 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
             if (date < periodStart || date > maxDate) return 'Pick a date in this period.'
             return null
         }
-        if (!amount || parsedAmount <= 0) return 'Invalid amount.'
+        if (type === 'expense' && parsedCovered > 0) {
+            // A gift paid in full is 0 paid: the cover alone is what it was worth.
+            if (parsedAmount < 0) return 'Invalid amount.'
+        } else if (!amount || parsedAmount <= 0) return 'Invalid amount.'
         if (!accountId) return 'Please select an account.'
         // An uncategorised entry being edited may stay that way; a new one needs a category.
         const staysUncategorised = !!initial && !initial.category_id && type === initial.type
@@ -339,6 +354,7 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
             note: note || undefined,
             date,
             recurring_bill_id: billDue?.bill.id,
+            covered_amount: parsedCovered,
         }
 
         if (initial) {
@@ -352,6 +368,7 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
                     note: note || null,
                     date,
                     ...(billDue ? { recurring_bill_id: billDue.bill.id } : {}),
+                    ...(parsedCovered !== (initial.covered_amount ?? 0) ? { covered_amount: parsedCovered } : {}),
                 })
             if (error) {
                 setLoading(false)
@@ -392,6 +409,8 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
 
         setAmount('')
         setNote('')
+        setCovered('')
+        setCoverOpen(false)
         setBillId(null)
         amountInputRef.current?.focus()
     }
@@ -513,6 +532,51 @@ export function AddTransactionForm({ payPeriodId, periodStart, maxDate, defaultD
                         // drawer. Editing usually fixes something else: no keyboard uninvited.
                         autoFocus={!initial}
                     />
+
+                    {type === 'expense' && (coverOpen ? (
+                        <div role="group" aria-labelledby="tx-covered-label" className="rounded-[14px] border border-line-soft px-3.5 py-3 space-y-2">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <label id="tx-covered-label" htmlFor="tx-covered" className="text-[12.5px] font-medium text-ink">
+                                    Covered by someone else
+                                </label>
+                                <button
+                                    type="button"
+                                    disabled={loading || moneyLocked || parsedAmount <= 0}
+                                    onClick={coverAll}
+                                    className="text-[12px] font-semibold text-muted-ink underline underline-offset-2 hover:text-ink disabled:opacity-50 disabled:no-underline"
+                                >
+                                    They paid all of it
+                                </button>
+                            </div>
+                            <input
+                                id="tx-covered"
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                placeholder="0"
+                                value={formatCurrencyInput(covered)}
+                                onChange={(e) => setCovered(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                                disabled={loading}
+                                className={cn(NOTE_INPUT, 'tabular-nums')}
+                            />
+                            <p className="text-[11.5px] text-muted-ink leading-relaxed">
+                                {parsedCovered > 0
+                                    ? parsedAmount > 0
+                                        ? `You paid ${formatCurrency(parsedAmount)}, worth ${formatCurrency(parsedAmount + parsedCovered)} in all. Only what you paid leaves your account and budget.`
+                                        : `A gift: nothing leaves your account or budget.`
+                                    : 'The amount above is what you paid. Put the rest here: it doesn’t touch your balance or budget.'}
+                            </p>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => setCoverOpen(true)}
+                            className="self-start px-1 -mt-2 text-[12.5px] text-muted-ink underline-offset-2 hover:underline hover:text-ink"
+                        >
+                            Someone covered part of this?
+                        </button>
+                    ))}
 
                     {noteField}
 

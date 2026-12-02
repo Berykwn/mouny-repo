@@ -35,8 +35,8 @@ export const payPeriodsService = invalidatesOnWrite({
 
     async openNew(input: {
         start_date: string
+        /** 0 when the income varies or isn't known yet. */
         salary_amount: number
-        salary_account_id: string
         notes?: string
     }): Promise<ServiceResult<PayPeriod>> {
         try {
@@ -60,6 +60,18 @@ export const payPeriodsService = invalidatesOnWrite({
     // The database refuses an end date before the period's last transaction and takes the
     // closing balance from the accounts itself (pay_periods_guard); the one sent here only
     // covers a database without that rule.
+    // Undo the last close: the newest closed period runs again, and the period opened after
+    // it goes, as long as nothing was recorded in it. The database checks and refuses otherwise.
+    async reopenLast(): Promise<ServiceResult<PayPeriod>> {
+        try {
+            const { data, error } = await supabase.rpc('reopen_last_period')
+            if (error) throw error
+            return { data: data as PayPeriod, error: null }
+        } catch (err) {
+            return { data: null, error: handleError(err) }
+        }
+    },
+
     async close(id: string, closingBalance: number, endDate: string): Promise<ServiceResult<PayPeriod>> {
         try {
             const { data, error } = await supabase

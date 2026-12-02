@@ -125,6 +125,13 @@ describe('heroNumbers', () => {
         expect(heroNumbers(stats({ dailyAvg: 500_000 }), { overdueCount: 1 }).status).toBe('overdue')
     })
 
+    it('says payday is due instead of forecasting to a payday that has come', () => {
+        expect(heroNumbers(stats(), { shortOn: '2026-11-12', overdueCount: 2, paydayDue: true }).status).toBe('payday')
+        expect(heroNumbers(stats({ dailyAvg: 500_000 }), { paydayDue: true }).status).toBe('payday')
+        // Money already gone still leads.
+        expect(heroNumbers(stats({ remaining: -1 }), { paydayDue: true }).status).toBe('over')
+    })
+
     it('has no pace or today marker for a closed period', () => {
         const hero = heroNumbers(stats({ isClosed: true, safeDaily: null, daysRemaining: 0 }))
         expect(hero).toMatchObject({ status: 'closed', today: 8_000_000, elapsed: null, daysLeft: null, pastPayday: false })

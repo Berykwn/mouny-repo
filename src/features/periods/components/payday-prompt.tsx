@@ -1,23 +1,17 @@
-import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Banknote } from 'lucide-react'
 import { BottomDrawer } from '@/components/bottom-drawer'
 import { usePeriods } from '@/queries'
 import { formatDateShort, toISODate } from '@/lib/helpers'
 import { cn } from '@/lib/utils'
-import { paydayDue, paydaySnoozed, snoozePayday } from '../lib/payday'
+import { addDays } from '@/lib/dates'
+import { expectedPayChoices, paydayDue } from '../lib/payday'
+import { snoozePaydayPrompt, usePaydayPromptVisible } from '../hooks/use-payday-prompt'
+import { useCloseUndone } from '../hooks/use-undo-close'
 
 // The prompt sits in the sidebar on every page; the forms (calendar, recap) load when it's used.
 const ClosePeriodForm = lazy(() => import('./close-period-form').then(m => ({ default: m.ClosePeriodForm })))
 const OpenPeriodForm = lazy(() => import('./open-period-form').then(m => ({ default: m.OpenPeriodForm })))
-
-// "Not paid yet" hides every prompt on screen at once (the sidebar's and the page's).
-const snoozeListeners = new Set<() => void>()
-let snoozeVersion = 0
-const subscribeSnooze = (fn: () => void) => {
-    snoozeListeners.add(fn)
-    return () => { snoozeListeners.delete(fn) }
-}
-const getSnoozeVersion = () => snoozeVersion
 
 type Step = 'close' | 'open' | null
 
@@ -31,29 +25,32 @@ interface PaydayPromptProps {
  * "Got paid? Start the November period": shown once payday has come for the running period
  * (the day Plan's "Next period about …" starts), so the period doesn't run on as "day 31"
  * with today's entries landing in last month. It opens the close-then-open flow and says,
- * before anything happens, exactly what closing does; "Not paid yet" puts it off until tomorrow.
+ * before anything happens, exactly what closing does; "Not paid yet" asks when pay is expected
+ * and puts it off until that day.
  */
 export function PaydayPrompt({ variant = 'card', className }: PaydayPromptProps) {
     const { periods, activePeriod } = usePeriods()
     const [step, setStep] = useState<Step>(null)
     // The names stay put through the flow, though the period they come from closes halfway.
     const [names, setNames] = useState<{ current: string; next: string } | null>(null)
-    useSyncExternalStore(subscribeSnooze, getSnoozeVersion)
+    const visible = usePaydayPromptVisible()
+    // Undone from the close's toast while "open the next one" was up: nothing to open now.
+    useCloseUndone(() => setStep(null))
 
     const today = toISODate()
     const due = paydayDue(activePeriod, periods, today)
-    const visible = !!due && !!activePeriod && !paydaySnoozed(activePeriod.id, today)
 
     const start = () => {
         if (!due) return
         setNames({ current: due.current, next: due.next })
         setStep('close')
     }
-    const notYet = () => {
+    // "Not paid yet" asks when, so a week's delay is one answer, not a prompt every morning.
+    const [asking, setAsking] = useState(false)
+    const putOff = (expected: string) => {
         if (!activePeriod) return
-        snoozePayday(activePeriod.id, today)
-        snoozeVersion++
-        snoozeListeners.forEach(fn => fn())
+        setAsking(false)
+        snoozePaydayPrompt(activePeriod.id, expected, today)
     }
 
     const sinceWhen = due && (due.daysLate === 0 ? 'Payday is today' : `Payday was due ${formatDateShort(due.expected)}`)
@@ -64,16 +61,18 @@ export function PaydayPrompt({ variant = 'card', className }: PaydayPromptProps)
                 <div className={cn('rounded-[12px] border border-line p-3', className)}>
                     <p className="text-[13px] font-semibold text-ink">Got paid?</p>
                     <p className="mt-0.5 text-[12px] leading-snug text-subtle-ink">{sinceWhen}, going by your last period.</p>
-                    <button
-                        type="button"
-                        onClick={start}
-                        className="mt-2.5 w-full h-9 rounded-[10px] bg-action text-on-action text-[13px] font-semibold hover:bg-action/90 transition-colors"
-                    >
-                        Start the {due.next} period
-                    </button>
-                    <button type="button" onClick={notYet} className="mt-1 w-full h-8 text-[12.5px] font-medium text-muted-ink hover:text-ink transition-colors">
-                        Not paid yet
-                    </button>
+                    {asking ? <WhenExpected today={today} onPick={putOff} onBack={() => setAsking(false)} compact /> : <>
+                        <button
+                            type="button"
+                            onClick={start}
+                            className="mt-2.5 w-full h-9 rounded-[10px] bg-action text-on-action text-[13px] font-semibold hover:bg-action/90 transition-colors"
+                        >
+                            Start the {due.next} period
+                        </button>
+                        <button type="button" onClick={() => setAsking(true)} className="mt-1 w-full h-8 text-[12.5px] font-medium text-muted-ink hover:text-ink transition-colors">
+                            Not paid yet
+                        </button>
+                    </>}
                 </div>
             ) : (
                 <section aria-label="Payday" className={cn('rounded-[18px] bg-brand-tint p-4', className)}>
@@ -88,22 +87,24 @@ export function PaydayPrompt({ variant = 'card', className }: PaydayPromptProps)
                             </p>
                         </div>
                     </div>
-                    <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
-                        <button
-                            type="button"
-                            onClick={start}
-                            className="h-11 rounded-[12px] bg-action text-on-action text-[14px] font-semibold hover:bg-action/90 transition-colors"
-                        >
-                            Start {due.next}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={notYet}
-                            className="h-11 px-4 rounded-[12px] bg-surface text-[14px] font-semibold text-ink hover:bg-surface-hover transition-colors"
-                        >
-                            Not paid yet
-                        </button>
-                    </div>
+                    {asking ? <WhenExpected today={today} onPick={putOff} onBack={() => setAsking(false)} /> : (
+                        <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
+                            <button
+                                type="button"
+                                onClick={start}
+                                className="h-11 rounded-[12px] bg-action text-on-action text-[14px] font-semibold hover:bg-action/90 transition-colors"
+                            >
+                                Start {due.next}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAsking(true)}
+                                className="h-11 px-4 rounded-[12px] bg-surface text-[14px] font-semibold text-ink hover:bg-surface-hover transition-colors"
+                            >
+                                Not paid yet
+                            </button>
+                        </div>
+                    )}
                 </section>
             ))}
 
@@ -140,11 +141,56 @@ export function PaydayPrompt({ variant = 'card', className }: PaydayPromptProps)
     )
 }
 
-/** Closing can't be undone, so the sheet says what it does before the button does it. */
+/**
+ * "When do you expect it?": tomorrow, the coming Monday, or any later day. The prompt stays
+ * away until then and comes back that morning.
+ */
+function WhenExpected({ today, onPick, onBack, compact = false }: {
+    today: string
+    onPick: (expected: string) => void
+    onBack: () => void
+    compact?: boolean
+}) {
+    const choices = expectedPayChoices(today)
+    const chip = cn(
+        'rounded-[10px] bg-surface font-semibold text-ink hover:bg-surface-hover transition-colors',
+        compact ? 'h-8 px-2.5 text-[12.5px] border border-line' : 'h-10 px-3.5 text-[13.5px]'
+    )
+    return (
+        <div role="group" aria-label="When do you expect your pay?" className={compact ? 'mt-2.5' : 'mt-3.5'}>
+            <p className={cn('font-semibold text-ink', compact ? 'text-[12.5px]' : 'text-[13.5px]')}>When do you expect it?</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+                {choices.map(c => (
+                    <button key={c.date} type="button" onClick={() => onPick(c.date)} className={chip}>{c.label}</button>
+                ))}
+                {/* Any later day: the native picker, so a phone shows its own calendar. */}
+                <label className={cn(chip, 'relative inline-flex items-center cursor-pointer')}>
+                    Pick a date
+                    <input
+                        type="date"
+                        min={addDays(today, 1)}
+                        aria-label="Expected pay date"
+                        onChange={e => { if (e.target.value) onPick(e.target.value) }}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                </label>
+            </div>
+            <button
+                type="button"
+                onClick={onBack}
+                className={cn('mt-1.5 font-medium text-muted-ink hover:text-ink transition-colors', compact ? 'h-7 text-[12px]' : 'h-8 text-[12.5px]')}
+            >
+                Back
+            </button>
+        </div>
+    )
+}
+
+/** The sheet says what closing does before the button does it. */
 export function WhatHappens({ current, next }: { current: string; next: string }) {
     const lines: [string, string][] = [
-        [`${current} closes for good.`, `It ends on the closing date below (today unless you change it). Its numbers and the balance across your accounts are kept as they are, and it can’t be reopened.`],
-        [`Then you open ${next}.`, 'Pick the pay date, how much came in and the account it landed in. Leave “Open the next period right away” on and it comes up next.'],
+        [`${current} closes.`, `It ends on the closing date below (today unless you change it), and its numbers and the balance across your accounts are kept as they are. Changed your mind? Undo it until you record something in ${next}.`],
+        [`Then you open ${next}.`, 'Pick the pay date and, if you know it, how much came in. Leave “Open the next period right away” on and it comes up next.'],
         [`New entries go into ${next}.`, `What’s already in ${current} stays there.`],
     ]
     return (

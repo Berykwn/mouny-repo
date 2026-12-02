@@ -8,7 +8,7 @@ import type { Account, CategoryBudget, Debt, RecurringBill, TransactionWithDetai
 
 // ─── Hero ────────────────────────────────────────────────────────────────────
 
-export type HeroStatus = 'on-track' | 'tight' | 'overdue' | 'short' | 'over' | 'closed'
+export type HeroStatus = 'on-track' | 'tight' | 'overdue' | 'short' | 'over' | 'payday' | 'closed'
 
 export const HERO_STATUS_LABEL: Record<HeroStatus, string> = {
     'on-track': 'On track',
@@ -16,6 +16,7 @@ export const HERO_STATUS_LABEL: Record<HeroStatus, string> = {
     overdue: 'Bills overdue',
     short: 'Runs short',
     over: 'Over',
+    payday: 'Payday due',
     closed: 'Closed',
 }
 
@@ -25,6 +26,11 @@ export interface HeroSignals {
     shortOn?: string | null
     /** Unpaid bills past their due date. */
     overdueCount?: number
+    /**
+     * The "Got paid?" prompt is showing. Until the new period starts, "runs short before
+     * payday" and the like describe a payday that has already come, so the one word is that.
+     */
+    paydayDue?: boolean
 }
 
 export interface HeroNumbers {
@@ -50,7 +56,7 @@ export interface HeroNumbers {
  * "Tight" only once there's enough of a pace to judge (a day or two is one purchase, not a
  * habit). "On track" only when none of those hold, so Home never contradicts Insights.
  */
-export function heroNumbers(stats: PeriodStats, { shortOn = null, overdueCount = 0 }: HeroSignals = {}): HeroNumbers {
+export function heroNumbers(stats: PeriodStats, { shortOn = null, overdueCount = 0, paydayDue = false }: HeroSignals = {}): HeroNumbers {
     const used = stats.totalIncome > 0
         ? Math.min(1, Math.max(0, (stats.totalIncome - stats.remaining) / stats.totalIncome))
         : stats.remaining < 0 ? 1 : 0
@@ -59,7 +65,9 @@ export function heroNumbers(stats: PeriodStats, { shortOn = null, overdueCount =
 
     const daysLeft = stats.daysRemaining !== null ? stats.daysRemaining + 1 : null
     const elapsed = stats.totalDays ? Math.min(1, stats.daysElapsed / stats.totalDays) : null
+    // Money already gone is a fact; everything after it is a forecast to a payday that's here.
     const status: HeroStatus = stats.remaining < 0 ? 'over'
+        : paydayDue ? 'payday'
         : shortOn ? 'short'
             : overdueCount > 0 ? 'overdue'
                 : stats.daysElapsed >= MIN_PROJECTION_DAYS && stats.safeDaily !== null && stats.dailyAvg > stats.safeDaily ? 'tight'

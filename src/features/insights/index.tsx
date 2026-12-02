@@ -14,6 +14,7 @@ import { HabitsTab } from './components/habits-tab'
 import { CashFlowTab } from './components/cash-flow-tab'
 import { TrendsTab } from './components/trends-tab'
 import { WhatIfTab } from './components/what-if-tab'
+import { CheckupTab } from './components/checkup-tab'
 
 const TABS = [
     { id: 'period', label: 'This period' },
@@ -21,6 +22,7 @@ const TABS = [
     { id: 'cash-flow', label: 'Cash flow' },
     { id: 'trends', label: 'Trends' },
     { id: 'what-if', label: 'What if' },
+    { id: 'checkup', label: 'Checkup' },
 ] as const
 
 type TabId = typeof TABS[number]['id']
@@ -150,6 +152,8 @@ function InsightsBody({ periodId, isActivePeriod, tab, onOpenWhatIf }: { periodI
             return <TrendsTab period={data.period} periods={data.allPeriods} stats={stats} forecast={forecast} trend={trend} totalBalance={data.totalBalance} />
         case 'what-if':
             return <WhatIfTab key={periodId} stats={stats} forecast={forecast} transactions={data.transactions} />
+        case 'checkup':
+            return <CheckupTab data={data} history={history} />
         default:
             return <div className="pt-4 lg:pt-0"><ThisPeriodTab data={data} stats={stats} forecast={forecast} comparable={comparable} history={history} /></div>
     }

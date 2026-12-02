@@ -13,6 +13,7 @@ import { CategoryBreakdown } from './analytics/period-analytics'
 import { KindSplitChart } from './analytics/kind-split-card'
 import { kindSplit } from '../lib/kind-split'
 import { groupExpensesByCategory } from '../lib/group-expenses-by-category'
+import { coveredSummary } from '../lib/covered'
 import type { OverviewData } from '@/types/overview.types'
 import {
     categoryVariance, median, paceSeries, standOuts, STAND_OUT_MULTIPLE, USUAL_PERIODS,
@@ -86,6 +87,7 @@ export function ThisPeriodTab({ data, stats, forecast, comparable, history }: Th
     const spending = useMemo(() => expenses.filter(isSpending), [expenses])
     const topCategory = useMemo(() => groupExpensesByCategory(spending)[0] ?? null, [spending])
     const split = useMemo(() => kindSplit(expenses, stats.totalIncome), [expenses, stats.totalIncome])
+    const cover = useMemo(() => coveredSummary(transactions), [transactions])
 
     const usualText = usualRate !== null && keptRate !== null
         ? ` ${keptRate >= usualRate ? 'At or above' : 'Below'} your usual ${pct(usualRate)}.`
@@ -222,6 +224,34 @@ export function ThisPeriodTab({ data, stats, forecast, comparable, history }: Th
                     how="By each category’s kind: needs are bills plus everyday spending, wants are lifestyle, savings are set aside. The 50/30/20 guide keeps needs at most half of income, wants at most 30%, and savings at least 20%. Uncategorized counts as everyday."
                 >
                     <KindSplitChart split={split} totalIncome={stats.totalIncome} isClosed={closed} />
+                </InsightBlock>
+            )}
+
+            {cover.covered > 0 && (
+                <InsightBlock
+                    className="lg:order-7"
+                    fold
+                    kicker="Covered by others"
+                    title={<>Others covered <Em>{formatShortCurrency(cover.covered)}</Em> of your spending this period.</>}
+                    sub={<>Your spending plus what others covered: {formatShortCurrency(stats.totalSpending + stats.totalSavings + cover.covered)} in all.</>}
+                    how="Gifts and the parts of a purchase someone else paid. None of it left your accounts, so it isn’t in your spending, your budgets or what you kept: it’s what living cost on top of your own money."
+                >
+                    <div>
+                        {cover.entries.map(tx => (
+                            <div key={tx.id} className="flex items-center gap-3 py-2.5 border-b border-line-soft last:border-b-0">
+                                <CategoryTile category={tx.category} className="w-10 h-10 rounded-[12px]" />
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[14px] text-ink">{txTitle(tx)}</p>
+                                    <p className="truncate text-[12px] text-muted-ink">
+                                        {tx.category?.name ?? 'Uncategorized'} · {dayDate(tx.date.slice(0, 10))} · {tx.amount > 0 ? `you paid ${formatCurrency(tx.amount)}` : 'a gift'}
+                                    </p>
+                                </div>
+                                <span className="shrink-0 text-[14px] font-medium text-brand-ink tabular-nums">
+                                    +{formatShortCurrency(tx.covered_amount)}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
                 </InsightBlock>
             )}
         </div>

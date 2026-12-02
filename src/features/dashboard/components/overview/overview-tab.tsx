@@ -18,6 +18,7 @@ import { daysWithoutEntries, heroNumbers } from '../../lib/home'
 import { shortBeforePayday } from '../../lib/cash-outlook'
 import { dueListTitle, overdueBills } from '@/features/bills/lib/bills'
 import { useIsDesktop } from '@/features/transactions/lib/use-is-desktop'
+import { usePaydayPromptVisible } from '@/features/periods/hooks/use-payday-prompt'
 
 // The charts library is heavy and the chart only shows on desktop: it loads when drawn.
 const CashOutlookChart = lazy(() => import('../cash-outlook-chart').then(m => ({ default: m.CashOutlookChart })))
@@ -45,6 +46,9 @@ export function OverviewTransaction({
     const outlook = useCashOutlook(data?.period, data?.accounts, stats, reserve)
     // The side column is hidden on a phone, but still rendered: only a desktop draws the chart.
     const isDesktop = useIsDesktop()
+    // Payday has come and the prompt above asks to start the new period: that's the one thing
+    // Home says until then. "Not paid yet" brings the usual warnings back.
+    const paydayDue = usePaydayPromptVisible() && isActivePeriod
 
     if (loading) return <OverviewSkeleton />
     if (!data) return (
@@ -67,7 +71,7 @@ export function OverviewTransaction({
     const today = toISODate()
     // The status reads the same cash-flow line and late bills Insights and the list below show.
     const signals = isActivePeriod
-        ? { shortOn: shortBeforePayday(outlook)?.date ?? null, overdueCount: overdueBills(reserve.dues, today).length }
+        ? { shortOn: shortBeforePayday(outlook)?.date ?? null, overdueCount: overdueBills(reserve.dues, today).length, paydayDue }
         : undefined
     const hero = heroNumbers(stats, signals)
 
@@ -76,7 +80,7 @@ export function OverviewTransaction({
             <div className="space-y-6">
                 <HomeHero stats={stats} signals={signals} />
 
-                {isActivePeriod && (
+                {isActivePeriod && !paydayDue && (
                     <SmartLineSlot
                         period={data.period}
                         transactions={transactions}

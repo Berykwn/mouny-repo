@@ -21,6 +21,8 @@ import { paydayLabel, periodDayLabel, periodProgress, periodRange } from './lib/
 import { periodName } from '@/lib/period-name'
 import { toISODate } from '@/lib/helpers'
 import { PaydayPrompt, WhatHappens } from './components/payday-prompt'
+import { useCloseUndone, useUndoClose } from './hooks/use-undo-close'
+import { BusyLabel } from '@/components/busy-label'
 
 type Drawer = 'open' | 'close' | null
 
@@ -33,6 +35,8 @@ export function PeriodHistoryPage() {
     const location = useLocation()
     const navigate = useNavigate()
     const topBarSlot = useTopBarSlotNode()
+    const undoClose = useUndoClose()
+    useCloseUndone(() => setDrawer(null))
 
     const closedPeriods = useMemo(
         () => allPeriods.filter(p => p.status === 'closed').sort((a, b) => b.start_date.localeCompare(a.start_date)),
@@ -92,6 +96,22 @@ export function PeriodHistoryPage() {
                                     <button type="button" onClick={() => setDrawer('open')} className={cn(EMPTY_STATE_BUTTON, 'mt-4')}>Open a period</button>
                                 </div>
                             )}
+
+                        {undoClose.available && undoClose.last && (
+                            <div className="flex items-center justify-between gap-3 rounded-[14px] bg-line-soft px-4 py-3 lg:max-w-[520px]">
+                                <p className="min-w-0 text-[13.5px] leading-snug text-muted-ink">
+                                    Closed {periodName(undoClose.last)} too soon? You can undo it until something is recorded{activePeriod ? ` in ${periodName(activePeriod)}` : ''}.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => void undoClose.undo()}
+                                    disabled={undoClose.busy}
+                                    className="shrink-0 h-9 px-3.5 rounded-[10px] bg-surface text-[13px] font-semibold text-ink hover:bg-surface-hover transition-colors disabled:opacity-50"
+                                >
+                                    <BusyLabel busy={undoClose.busy}>Undo close</BusyLabel>
+                                </button>
+                            </div>
+                        )}
 
                         {closedPeriods.length > 0 && (
                             <div>

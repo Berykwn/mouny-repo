@@ -12,7 +12,30 @@ All notable changes to Mouny, newest first. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
-Nothing yet.
+> **Migration required:** `20261120000100_reopen_period.sql`. Run it before deploying. Without it, "Undo" after closing a period fails with an error (closing itself still works).
+>
+> **Migration required:** `20261123000100_covered_amount.sql`. Without it, recording works as before, but saving an expense that someone covered fails with an error.
+
+### Added
+
+- **Covered by someone else.** On an expense, "Someone covered part of this?" records what another person paid: half of a purchase, or all of it ("They paid all of it", for a gift). Only what you paid leaves your account and counts against your budget. The ledger shows the covered part under the amount, and **Insights → This period** totals what others covered and what living cost in all.
+
+- **Undo a close.** Closing a period can be taken back until something is recorded in the next one: from the "Period closed" toast, or from Periods. The empty period opened after it goes away.
+- **"Not paid yet" asks when.** Pick tomorrow, the coming Monday, or any date, and the payday prompt stays away until then instead of coming back every morning.
+
+- **Insights → Checkup**: a financial planner's checkup that looks beyond one period. Four checks, each with a verdict (Healthy / Watch / Act now), the number behind it against a rule of thumb, and one next step:
+  - **Debt load**: loans plus what's owed on cards, in months of income, and repayments as a share of income (healthy under 20%; banks cap installments at 30%).
+  - **Safety net**: how many months of needs (bills plus everyday spending) your savings would cover if income stopped, and how long to reach 3 months at what you usually keep.
+  - **Fixed costs**: the share of income locked into bills (healthy under 35%), and bills whose price went up.
+  - **Lifestyle creep**: everyday and lifestyle spending growth against income growth over your recent closed periods.
+- Nothing new to enter: every check is worked out from what you already record, with a usual month taken as the median of your last closed periods.
+
+### Changed
+
+- **Opening a period needs only the pay date.** Expected income is optional (for income that varies, or pay that's late), and the destination account is gone: it was saved but never used.
+- **Home says one thing when payday has come.** While "Got paid?" shows, the status reads "Payday due" and the warnings about running short "before payday" wait; "Not paid yet" brings them back.
+- Bills still due show once on Home, in the sentence under the number, not again in the bar's legend.
+- Reminder topics and the evening time show only once reminders are on for this device, so switches no longer look on while nothing arrives.
 
 ---
 

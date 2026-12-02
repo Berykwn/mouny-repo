@@ -112,10 +112,13 @@ export function RemindersSection() {
                     />
                 </label>
 
+                {/* Only once reminders are on here: switches that read "on" while this device
+                    gets nothing looked like reminders were coming. Their saved choices return. */}
+                {enabled && <>
                 {TOPICS.map(topic => (
                     <label key={topic.key} className={cn(ROW, 'cursor-pointer')}>
                         <span className="flex-1 min-w-0">
-                            <span className={cn('block text-[15px]', enabled ? 'text-ink' : 'text-muted-ink')}>{topic.label}</span>
+                            <span className="block text-[15px] text-ink">{topic.label}</span>
                             <span className="block text-[13px] text-subtle-ink">{topic.sub}</span>
                         </span>
                         <Switch
@@ -149,6 +152,7 @@ export function RemindersSection() {
                         ))}
                     </div>
                 </div>
+                </>}
             </div>
 
             {enabled && (
